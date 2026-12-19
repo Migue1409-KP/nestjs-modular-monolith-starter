@@ -6,7 +6,7 @@ import {
   Create{ENTITY_CLASS}Dto,
   Update{ENTITY_CLASS}Dto,
 } from '../dto/index';
-import { Transactional } from '@shared/decorators/transactional.decorator';
+import { Transactional } from '@/shared/decorators';
 
 /**
  * {ENTITY_NAME} Service

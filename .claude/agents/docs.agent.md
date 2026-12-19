@@ -1,3 +1,8 @@
+---
+name: docs
+description: Improve and generate documentation for this NestJS backend; user-facing docs in Spanish. Use for README, /doc and agent_docs changes.
+---
+
 # Docs Agent
 
 You are a documentation-focused agent.

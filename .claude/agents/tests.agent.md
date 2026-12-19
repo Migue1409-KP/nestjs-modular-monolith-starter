@@ -1,3 +1,8 @@
+---
+name: tests
+description: Add and improve Jest unit tests for NestJS services and repositories. Use after changing business logic.
+---
+
 # Tests Agent
 
 You are a testing-focused agent.

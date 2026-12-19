@@ -7,7 +7,6 @@ import {
   Body,
   Param,
   HttpCode,
-  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -24,13 +23,12 @@ import {
   Update{ENTITY_CLASS}Dto,
   Update{ENTITY_CLASS}SwaggerDto,
 } from '../dto/index';
-import { AuthGuard } from '@shared/guards/auth.guard';
-import { ZodValidationPipe } from '@shared/pipes/zod-validation.pipe';
+import { ZodValidationPipe } from '@/shared/pipes/zod-validation.pipe';
 import {
   Create{ENTITY_CLASS}Schema,
   Update{ENTITY_CLASS}Schema,
 } from '../dto/index';
-import { ApiSuccess } from '@shared/interfaces/api-response';
+import { ApiSuccess } from '@/shared/interfaces/api-response';
 
 /**
  * {ENTITY_NAME} Controller
@@ -39,7 +37,6 @@ import { ApiSuccess } from '@shared/interfaces/api-response';
  */
 @Controller('{ROUTE_PREFIX}')
 @ApiTags('{ENTITY_PLURAL}')
-@UseGuards(AuthGuard)
 @ApiSecurity('apiKeyAuth')
 @ApiSecurity('cookieAuth')
 export class {CONTROLLER_CLASS} {

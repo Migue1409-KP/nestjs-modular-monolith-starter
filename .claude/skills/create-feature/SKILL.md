@@ -18,9 +18,9 @@ For a single feature request, the skill auto-generates:
 5. **DTOs** (`dto/<action>-<entity>.dto.ts`) — Zod schemas + TypeScript types + Swagger classes
 6. **Unit Tests** (`services/<feature>.service.spec.ts`) — Jest tests covering happy paths + errors
 7. **Module** (`<feature>.module.ts`) — NestJS module with imports, providers, exports
-8. **Integrations** — Auto-updates `app.module.ts` with imports + exports
+8. **Integrations** — Auto-updates `app.module.ts` with imports + exports, and adds the new routes to `config/authorization.yaml`
 
-**Total**: 7-10 new files, 1 modified file (`app.module.ts`), fully integrated and tested.
+**Total**: 7-10 new files, 2 modified files (`app.module.ts`, `config/authorization.yaml`), fully integrated and tested.
 
 ---
 
@@ -84,7 +84,7 @@ Error cases:
 #### D) **Additional Notes (optional)**
 
 ```
-Authentication: Require AuthGuard
+Authentication: global PolicyGuard (do not add @UseGuards); routes are authorized via config/authorization.yaml
 Transactions: Use @Transactional for multi-table updates
 Soft delete: Include soft delete support
 ```
@@ -126,7 +126,7 @@ The skill will:
    ✓ GET    /events/upcoming       → findUpcomingEvents
    
    Files to create: 9
-   Files to modify: 1 (app.module.ts)
+   Files to modify: 2 (app.module.ts, config/authorization.yaml)
    
    ✅ Looks good? (yes / no / changes needed)
    ```
@@ -163,6 +163,7 @@ If approved, generates:
 - Full Swagger docs (@ApiOperation, @ApiResponse, @ApiBody)
 - ZodValidationPipe for input validation
 - Response wrapper: `{ status: 'success', data: {...} }`
+- No `@UseGuards`: the global `PolicyGuard` authenticates and authorizes. Add one row per route to `config/authorization.yaml` (resource = route pattern without the global prefix, e.g. `events/:id`); otherwise `USER` gets 403. For `:id` resources, enforce ownership in the controller (see `assertOwnerOrAdmin` in `users.controller.ts`).
 
 **DTOs** (`src/events/dto/create-event.dto.ts` + `update-event.dto.ts`):
 - Create DTO:
@@ -198,7 +199,7 @@ export class EventsModule {}
 
 **app.module.ts** (auto-updated):
 ```typescript
-import { EventsModule } from 'src/events/events.module';
+import { EventsModule } from '@/events/events.module';
 
 @Module({
   imports: [
@@ -213,7 +214,7 @@ export class AppModule {}
 
 Skill validates:
 - ✅ All entities have `id`, `createdAt`, `updatedAt`
-- ✅ Types are TypeScript strict (no `any`)
+- ✅ Types are TypeScript strict (no `any`, except the `queryRunner?: any` parameter that `@Transactional()` injects)
 - ✅ Zod schemas cover all DTO fields
 - ✅ Service has error handling (RFC9457 ProblemDetails)
 - ✅ Tests cover happy paths + error cases
@@ -235,8 +236,10 @@ Then shows checklist:
 
 ✅ Files Modified:
    - src/app.module.ts
+   - config/authorization.yaml
 
 📝 Next Steps:
+   0. Review the rows added to config/authorization.yaml
    1. npm run migration:generate -- src/core/database/migrations/CreateEventsTables
    2. Review and edit migration if needed
    3. npm run migration:run
@@ -255,167 +258,7 @@ Then shows checklist:
 
 ## Pattern Guidelines
 
-All generated code follows strict patterns from the `users` module:
-
-### Entity Pattern
-```typescript
-@Entity('{table_name}')
-export class {EntityClass} {
-  @PrimaryGeneratedColumn('uuid')
-  id!: string;
-
-  @Column({ ... })
-  fieldName!: type;
-
-  @ManyToOne(() => OtherEntity)
-  @JoinColumn({ name: 'other_entity_id' })
-  otherEntity!: OtherEntity;
-
-  @CreateDateColumn({ name: 'created_at' })
-  createdAt!: Date;
-
-  @UpdateDateColumn({ name: 'updated_at' })
-  updatedAt!: Date;
-}
-```
-
-### Repository Pattern
-```typescript
-@Injectable()
-export class {EntityRepository} extends Repository<{Entity}> {
-  constructor(private dataSource: DataSource) {
-    super({Entity}, dataSource.createEntityManager());
-  }
-
-  private getRepository(queryRunner?: QueryRunner) {
-    return queryRunner ? queryRunner.manager.getRepository({Entity}) : this;
-  }
-
-  async findOneById(id: string, queryRunner?: QueryRunner): Promise<{Entity} | null> {
-    return this.getRepository(queryRunner).findOne({ where: { id }, relations: [...] });
-  }
-
-  // ALL methods accept queryRunner for @Transactional support
-}
-```
-
-### Service Pattern
-```typescript
-@Injectable()
-export class {Service} {
-  constructor(
-    private readonly repository: {Repository},
-    private readonly dataSource: DataSource,
-  ) {}
-
-  @Transactional()
-  async create(data: CreateDto, queryRunner?: any): Promise<Entity> {
-    // business logic
-    return this.repository.createEntity(data, queryRunner);
-  }
-
-  async getById(id: string): Promise<Entity> {
-    const entity = await this.repository.findOneById(id);
-    if (!entity) throw new NotFoundException({...});
-    return entity;
-  }
-}
-```
-
-### Controller Pattern
-```typescript
-@Controller('route')
-@UseGuards(AuthGuard)
-export class {Controller} {
-  @Post()
-  @ApiOperation({ summary: '...', description: '...' })
-  @ApiBody({ type: SwaggerDto })
-  @ApiResponse({ status: 201, schema: { example: {...} } })
-  async create(
-    @Body(new ZodValidationPipe(Schema)) body: Dto,
-  ): Promise<ApiSuccess<Entity>> {
-    return { status: 'success', data: await this.service.create(body) };
-  }
-}
-```
-
-### DTO Pattern
-```typescript
-// Zod schema (validation)
-export const CreateSchema = z.object({
-  name: z.string().min(2).max(100),
-  email: z.string().email(),
-});
-
-// Type (inferred)
-export type CreateDto = z.infer<typeof CreateSchema>;
-
-// Swagger class (documentation)
-export class CreateSwaggerDto {
-  @ApiProperty({ type: 'string', minLength: 2, maxLength: 100 })
-  name: string;
-
-  @ApiProperty({ type: 'string', format: 'email' })
-  email: string;
-}
-```
-
----
-
-## Example Complete Conversation
-
-```
-USER:
-I need a new feature called "Rooms" for event venues.
-
-DBML:
-Table rooms {
-  id uuid [pk, default: "uuid()"]
-  name varchar [not null]
-  capacity int [not null]
-  venue_id uuid [not null, ref: > venues.id]
-  created_at timestamp [default: `now()`]
-  updated_at timestamp
-}
-
-Methods:
-- createRoom(name, capacity, venueId)
-- getRoomById(roomId)
-- listRoomsByVenue(venueId)
-- updateRoom(roomId, data)
-- deleteRoom(roomId)
-
-Validations:
-- name: min 3, max 100 chars
-- capacity: min 1, max 10000
-
-SKILL (Phase 2):
-[Presents plan]
-📋 PLAN: Room Management Feature
-- Entity: Room (from table rooms)
-- Methods: CRUD + listRoomsByVenue
-- DTOs: CreateRoomDto, UpdateRoomDto
-- Endpoints: POST, GET/:id, GET/venue/:venueId, PATCH/:id, DELETE/:id
-- Files: 8, Modifications: 1
-
-✅ Ready? 
-
-USER: Yes!
-
-SKILL (Phase 3-4):
-[Auto-generates all files]
-✅ 8 files created
-✅ 1 file modified (app.module.ts)
-✅ All validations passed
-
-🔄 Next Steps:
-1. npm run migration:generate -- src/core/database/migrations/CreateRoomsTable
-2. npm run migration:run
-3. npm test -- src/rooms
-4. npm run start:dev
-
-USER: Done! Tests pass, endpoints work 🎉
-```
+Generated code mirrors `src/users` and the files in `templates/`. If they differ, follow `src/users`.
 
 ---
 
@@ -474,16 +317,5 @@ A: Review .service.spec.ts mock objects vs actual service method signatures.
 A: Skill includes @ApiOperation, @ApiBody, @ApiResponse; custom endpoints may need manual @ApiResponse.
 
 **Q: app.module.ts not updated with imports**
-A: If error, manually add: `import { NewModule } from 'src/new-feature/new-feature.module'` and add to imports array.
-
----
-
-## Next: Use This Skill
-
-Simply describe your feature in conversational format with DBML + methods, and the skill will generate everything! 🚀
-
-Example prompts:
-- _"Create a Comments feature with tables comments, replies. Methods: create, get, list by post, update, delete"_
-- _"I need a Gallery feature: images table, methods to upload, list, delete. Image must belong to event."_
-- _"Build an Invitations feature: users can invite other users to events. Track RSVP status."_
+A: If error, manually add: `import { NewModule } from '@/new-feature/new-feature.module'` and add to imports array.
 

@@ -42,6 +42,15 @@ When asked to implement a new feature:
 
 See `agent_docs/FEATURE_WORKFLOW.md` and `agent_docs/USERS_MODULE_GUIDE.md` for details.
 
+## Working Style
+
+- For changes that span modules or add a feature, say which modules and files you will touch before editing. Trivial edits need no plan.
+- Prefer small, incremental changes with tests over large refactors; explain any large multi-file diff.
+- Reuse existing NestJS patterns and DTO + Zod schemas; prefer composition over deep inheritance.
+- Do not rewrite large working subsystems unless explicitly asked, and do not introduce new frameworks or auth mechanisms.
+- Use `agent_docs/EXPLORATION_GUIDE.md` to locate entry points, and open `agent_docs/*` selectively instead of scanning the whole repository.
+- After changes, suggest the relevant tests, lint and migrations, and note edge cases, performance and security impact.
+
 ## Testing & Commands
 
 Preferred commands:
@@ -54,18 +63,16 @@ Preferred commands:
 - `npm test` – run unit tests (`test:cov` for coverage, `test:e2e` for e2e; the real-app e2e needs a disposable Postgres with the schema applied via `DATABASE_URL`/`DB_*`, it never runs against `synchronize` and is skipped without `DATABASE_URL`).
 - `npm run lint` – ESLint (read-only, zero warnings; use `npm run lint:fix` to autofix), `npm run typecheck`; `npm run build` – compile.
 
-Agents SHOULD reason about which commands to run after changes.
-
 ## Guardrails
 
 - **Always**
   - Follow patterns from `users` module and `agent_docs/*`.
-  - Keep TypeScript strict mode and NestJS DI best practices.
+  - Keep TypeScript strict mode.
   - Add or update tests when changing business logic.
 
 - **Ask first**
   - Introducing new dependencies.
-  - Changing authentication / security behavior.
+  - Loosening existing authorization rules or changing guard/role semantics. Classifying a new route in `config/authorization.yaml` is routine and does not need approval.
   - Large refactors across modules.
 
 - **Never**
